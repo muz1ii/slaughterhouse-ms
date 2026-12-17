@@ -22,7 +22,7 @@ create table if not exists audit(id integer primary key,at text,user text,action
 create table if not exists attempts(k text,at integer);
 create table if not exists seq(n integer);
 create index if not exists ix_sales_cid on sales(cid);create index if not exists ix_items_sale on sale_items(sale_id);create index if not exists ix_slaughter_aid on slaughter(aid);`;
-const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+const dAgo=n=>new Date(Date.now()+18e6-n*864e5).toISOString().slice(0,10);
 const seed=tx(async()=>{
  for(const t of ['sale_items','payments','sales','slaughter','livestock','customers','expenses','inventory','seq'])await run('delete from '+t);
  const ins=async(t,rows)=>{for(const r of rows){const k=Object.keys(r);await run(`insert into ${t}(${k}) values(${k.map(()=>'?')})`,...Object.values(r))}};
@@ -44,7 +44,7 @@ const esc=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&q
 const num=(v,n,min=0)=>{v=Number(v);if(!Number.isFinite(v)||v<min)throw E(400,n+' is invalid');return v};
 const str=(v,n)=>{v=String(v??'').trim().slice(0,100);if(!v)throw E(400,n+' is required');return esc(v)};
 const opt=(v,m)=>esc(String(v??'').trim().slice(0,m));
-const dt=v=>{if(!/^\d{4}-\d\d-\d\d$/.test(String(v)))throw E(400,'Date is invalid');return v};
+const dt=v=>{const d=new Date(v+'T00:00:00Z');if(!/^\d{4}-\d\d-\d\d$/.test(String(v))||isNaN(d)||d.toISOString().slice(0,10)!==v)throw E(400,'Date is invalid');return v};
 const MGR=['ADMIN','MANAGER'],ALL=[...MGR,'STAFF'],ADM=['ADMIN'];
 const TYPE_ITEM={Cow:'Beef',Buffalo:'Buffalo Meat',Goat:'Goat Meat',Sheep:'Mutton'},CATS=['Employee salaries','Labor charges','Electricity','Water','Transportation','Equipment maintenance','Packaging','Rent','Other expenses'];
 const app=express();app.disable('x-powered-by');app.set('trust proxy',1);app.use(express.json({limit:'100kb'}));
@@ -58,15 +58,17 @@ const audit=(u,a)=>run('insert into audit(at,user,action) values(?,?,?)',new Dat
 const fail=(res,e)=>{if(!e.c)console.error(e);res.status(e.c||500).json({error:e.c?e.message:'Server error'})};
 const h=(roles,fn)=>[auth,async(req,res)=>{try{if(!roles.includes(req.user.role))throw E(403,'Your role cannot do this');
  const out=await tx(async()=>{const r=await fn(req.body||{},req.params);await audit(req.user.u,req.method+' '+req.path);return r})();res.json(out||{ok:true})}catch(e){fail(res,e)}}];
+const DUMMY=bcrypt.hashSync('no-such-user',10);
 app.post('/api/login',async(req,res)=>{try{const{username,password}=req.body||{};const k=String(req.ip)+'|'+String(username||'').slice(0,40);
  await run('delete from attempts where at<?',Date.now()-9e5);
  if((await one('select count(*) c from attempts where k=?',k)).c>=5)return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});
  const u=await one('select * from users where username=?',String(username||''));
- if(!u||!bcrypt.compareSync(String(password||''),u.hash)){await run('insert into attempts values(?,?)',k,Date.now());return res.status(401).json({error:'Wrong username or password'})}
+ const good=bcrypt.compareSync(String(password||''),u?u.hash:DUMMY);
+ if(!u||!good){await run('insert into attempts values(?,?)',k,Date.now());return res.status(401).json({error:'Wrong username or password'})}
  await run('delete from attempts where k=?',k);await audit(u.username,'login');res.json({token:jwt.sign({u:u.username,role:u.role},SECRET,{expiresIn:'12h',algorithm:'HS256'}),role:u.role})}catch(e){fail(res,e)}});
 app.get('/api/state',auth,async(req,res)=>{try{const its=await q('select sale_id,inv,kg,price,cost from sale_items order by id');
  res.json({role:req.user.role,state:{livestock:await q('select * from livestock order by id'),slaughter:await q('select * from slaughter order by id'),inv:await q('select id,kg,min_kg as min,cost from inventory'),cust:await q('select * from customers order by id'),
- sales:(await q('select * from sales order by id')).map(s=>({...s,items:its.filter(i=>i.sale_id==s.id).map(({sale_id,...i})=>i)})),exp:await q('select id,cat,descr as desc,amt,date from expenses order by id')}})}catch(e){fail(res,e)}});
+ sales:(await q('select * from sales order by id')).map(s=>({...s,items:its.filter(i=>i.sale_id==s.id).map(({sale_id,...i})=>i)})),exp:req.user.role=='STAFF'?[]:await q('select id,cat,descr as desc,amt,date from expenses order by id')}})}catch(e){fail(res,e)}});
 app.get('/api/audit',...h(ADM,()=>q('select * from audit order by id desc limit 200')));
 const lv=b=>{const type=str(b.type,'Type');if(!TYPE_ITEM[type])throw E(400,'Unknown animal type');return[type,str(b.breed,'Breed'),num(b.wt,'Weight',0.001),str(b.supplier,'Supplier'),num(b.price,'Price'),dt(b.date)]};
 app.post('/api/livestock',...h(MGR,async b=>{const v=lv(b);await run('insert into livestock(id,type,breed,wt,supplier,price,date) values(?,?,?,?,?,?,?)',await nid('A'),...v)}));
@@ -92,8 +94,9 @@ const ex=b=>{const cat=str(b.cat,'Category');if(!CATS.includes(cat))throw E(400,
 app.post('/api/expenses',...h(MGR,async b=>{const x=ex(b);await run('insert into expenses values(?,?,?,?,?)',await nid('E'),...x)}));
 app.put('/api/expenses/:id',...h(MGR,async(b,p)=>{if(!(await run('update expenses set cat=?,descr=?,amt=?,date=? where id=?',...ex(b),p.id)).changes)throw E(404,'Not found')}));
 app.delete('/api/expenses/:id',...h(MGR,async(b,p)=>{await run('delete from expenses where id=?',p.id)}));
-app.post('/api/reset',...h(ADM,async()=>{await seed()}));
+app.post('/api/reset',...h(ADM,async()=>{if(PROD&&process.env.ALLOW_RESET!='true')throw E(403,'Data reset is disabled on the live site');await seed()}));
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found'}));
+app.use((e,req,res,next)=>{res.status(e.status||500).json({error:'Invalid request'})});
 if(!process.env.VERCEL)app.use(express.static(path.join(__dirname,'..','frontend')));
 if(require.main===module)app.listen(process.env.PORT||3000,()=>console.log('Running on port '+(process.env.PORT||3000)));
 module.exports=app;

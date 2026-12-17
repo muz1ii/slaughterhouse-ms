@@ -22,3 +22,5 @@ test('customer names are escaped (XSS)',async()=>{const t=await login('cashier')
  const c=(await call('GET','/state',0,t)).j.state.cust.at(-1);assert.ok(!c.name.includes('<'))});
 test('login is rate limited after repeated failures',async()=>{let last;for(let i=0;i<6;i++)last=await call('POST','/login',{username:'ratelimit',password:'bad'});assert.equal(last.s,429)});
 test('API is not open to unknown origins',async()=>{const r=await fetch(base+'/api/state',{headers:{Origin:'https://evil.example'}});assert.equal(r.headers.get('access-control-allow-origin'),null)});
+test('cashier cannot read expenses',async()=>{const t=await login('cashier');assert.deepEqual((await call('GET','/state',0,t)).j.state.exp,[])});
+test('impossible date is rejected',async()=>{const t=await login('manager');assert.equal((await call('POST','/expenses',{cat:'Rent',desc:'x',amt:1,date:'2026-02-31'},t)).s,400)});

@@ -1,8 +1,10 @@
 node_modules/
 .env
 .env.*
+!.env.example
+*.db
+*.db-*
+.vercel
 venv/
 .venv/
-_pycache_/
-*.db
-*.sqlite3
+__pycache__/
