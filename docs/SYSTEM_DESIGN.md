@@ -3,7 +3,7 @@
 Two separate parts, deployed separately:
 - **Frontend** (`frontend/`): static HTML/JS single-page app. Hosted on Vercel.
 - **Backend** (`backend/`): Node.js + Express REST API. Hosted on Vercel as a serverless function.
-- **Database:** SQLite-compatible libSQL. A local file in development, a hosted Turso database in production (Vercel has no permanent disk).
+- **Database:** MongoDB (Atlas).
 
 The browser calls the API with `fetch`; the backend only accepts calls from the frontend address set in `FRONTEND_ORIGIN` (CORS).
 Auth: `POST /api/login` checks a bcrypt-hashed password and returns a signed JWT (12 h). The token is sent in the `Authorization` header. Every other route checks the token and the role.
@@ -15,7 +15,7 @@ Auth: `POST /api/login` checks a bcrypt-hashed password and returns a signed JWT
 | MANAGER | Livestock, slaughter, inventory, expenses, customers, sales |
 | STAFF | Sales, customers, payments |
 
-## Database (ERD)
+## Data model (MongoDB; sale items are stored inside each sale)
 ```mermaid
 erDiagram
   CUSTOMERS ||--o{ SALES : buys
@@ -30,7 +30,7 @@ erDiagram
   SALES { text id PK  text cid FK  real disc  real paid }
   SALE_ITEMS { int id PK  text sale_id FK  text inv FK  real kg  real price  real cost }
 ```
-Other tables: `expenses`, `payments`, `audit`, `seq` (ID counter).
+Other collections: `expenses`, `payments`, `audit`, `attempts`, `counters`, `meta`.
 
 ## Business rules (enforced in the server, inside transactions)
 - A slaughter adds meat, bones and fat to stock and marks the animal Slaughtered. An animal cannot be slaughtered twice, and output cannot exceed live weight.

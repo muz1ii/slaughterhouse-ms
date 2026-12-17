@@ -22,7 +22,7 @@ Out (future): PDF/Excel export, multi-branch, supplier payments module, notifica
 |---|---|
 | Stock and money going out of sync | Database transactions; server-side rules; automated tests |
 | Unauthorised access | Hashed passwords, signed tokens, role checks on every route |
-| Data loss on the server | Persistent disk; regular copy of the SQLite file |
+| Data loss on the server | MongoDB Atlas; regular backup of the database |
 
 ## Definition of done
 All requirements in README work, `npm test` passes, repo is on GitHub, app is live.

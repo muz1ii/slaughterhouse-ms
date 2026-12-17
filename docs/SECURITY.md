@@ -6,7 +6,7 @@
 | Sessions | Signed JWT (HS256 only), 12 h expiry. The server refuses to start in production without a `JWT_SECRET` of 24+ characters. |
 | Authorization | Role checked on every API route on the server. Hiding buttons is not relied on. Tested (cashier gets 403 on expenses). |
 | Brute force | After 5 failed logins per IP and username, login is blocked for 15 minutes (stored in the database). |
-| Input | Every field is validated for type, range and length on the server. SQL uses parameters only, so SQL injection is not possible. |
+| Input | Every field is validated for type, range and length on the server. Values used in database queries are converted to strings or numbers, which blocks NoSQL operator injection. |
 | XSS | Text fields are HTML-escaped before saving; tested. The frontend also sends a Content-Security-Policy. |
 | CORS | Only the frontend address in `FRONTEND_ORIGIN` may call the API from a browser; tested. |
 | Headers | nosniff, frame denial, no referrer, HSTS; `X-Powered-By` removed. |

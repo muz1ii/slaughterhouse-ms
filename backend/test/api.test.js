@@ -1,5 +1,8 @@
-const fs=require('fs'),dbf='/tmp/shms-test-'+process.pid+'.db';try{fs.unlinkSync(dbf)}catch(e){}process.env.DATABASE_URL='file:'+dbf;process.env.JWT_SECRET='test';
-const test=require('node:test'),assert=require('node:assert'),app=require('../server');
+process.env.SKIP_ENV_FILE='1';process.env.JWT_SECRET='test';delete process.env.VERCEL;delete process.env.NODE_ENV;
+for(const k of ['ADMIN_PASSWORD','MANAGER_PASSWORD','STAFF_PASSWORD'])delete process.env[k];
+const test=require('node:test'),assert=require('node:assert'),{MongoMemoryReplSet}=require('mongodb-memory-server-core'),app=require('../server');
+// tests use a temporary in-memory MongoDB, never your real database
+let mongo;test.before(async()=>{mongo=await MongoMemoryReplSet.create({replSet:{count:1}});process.env.MONGODB_URI=mongo.getUri()});test.after(async()=>{await app.close();await mongo.stop()});
 let base,srv;test.before(()=>new Promise(r=>{srv=app.listen(0,()=>{base='http://localhost:'+srv.address().port;r()})}));test.after(()=>srv.close());
 const call=async(m,u,b,t)=>{const r=await fetch(base+'/api'+u,{method:m,headers:{'Content-Type':'application/json',...(t&&{Authorization:'Bearer '+t})},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json()}};
 const login=async u=>(await call('POST','/login',{username:u,password:u+'123'})).j.token;
@@ -24,3 +27,4 @@ test('login is rate limited after repeated failures',async()=>{let last;for(let 
 test('API is not open to unknown origins',async()=>{const r=await fetch(base+'/api/state',{headers:{Origin:'https://evil.example'}});assert.equal(r.headers.get('access-control-allow-origin'),null)});
 test('cashier cannot read expenses',async()=>{const t=await login('cashier');assert.deepEqual((await call('GET','/state',0,t)).j.state.exp,[])});
 test('impossible date is rejected',async()=>{const t=await login('manager');assert.equal((await call('POST','/expenses',{cat:'Rent',desc:'x',amt:1,date:'2026-02-31'},t)).s,400)});
+test('demo expenses exist and can be edited',async()=>{const t=await login('manager');assert.equal((await call('PUT','/expenses/E-001',{cat:'Rent',desc:'x',amt:5,date:'2026-01-01'},t)).s,200)});
