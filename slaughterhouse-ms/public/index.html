@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Slaughterhouse Management System</title>
+<meta name="claude:search" content="A slaughterhouse management app: track livestock intake, slaughter yields, meat inventory, customers, sales with invoices, expenses and automatic profit. Looks like a small ERP dashboard. Demo data is included and changes are saved in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#f4f5f4;--card:#fff;--ink:#1d2321;--mut:#6b7571;--line:#e1e5e3;--side:#222826;--g:#2f9e63;--r:#c0392b;--box-sizing:border-box;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171b1a;--card:#222826;--ink:#eef1ef;--mut:#9aa5a0;--line:#343c39;--side:#101312;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif;display:flex;min-height:100vh}
+nav{width:210px;background:var(--side);color:#dfe5e2;padding:18px 12px;flex:none;position:sticky;top:0;height:100vh}
+nav h1{font-size:16px;margin:0 8px 18px;color:#fff}nav h1 span{color:var(--g)}
+nav a{display:block;padding:9px 12px;border-radius:8px;color:#b9c3be;cursor:pointer;margin-bottom:2px}
+nav a:hover{background:#2e3532}nav a.on{background:var(--g);color:#fff}
+main{flex:1;padding:24px;min-width:0}
+h2{margin:0 0 16px;font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid .card{margin:0}.k{color:var(--mut);font-size:13px}.v{font-size:22px;font-weight:700}
+.bar{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+input,select,button,textarea{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.p{background:var(--g);border-color:var(--g);color:#fff}button.d{color:var(--r)}button.s{padding:3px 8px;font-size:13px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--g);outline-offset:1px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:500;font-size:13px}
+.b{padding:2px 8px;border-radius:99px;font-size:12px;background:#e3f3ea;color:#1f6f45}.b.w{background:#fbe5e2;color:var(--r)}.b.n{background:var(--line);color:var(--mut)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:460px;width:92%;padding:20px}dialog::backdrop{background:#0008}
+label{display:block;font-size:13px;color:var(--mut);margin-top:10px}dialog input,dialog select,dialog textarea{width:100%}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--side);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols .card{margin:0}
+.bars{display:flex;align-items:flex-end;gap:8px;height:140px}.bars div{flex:1;text-align:center;font-size:11px;color:var(--mut)}.bars i{display:block;background:var(--g);border-radius:4px 4px 0 0;min-height:2px}
+@media(max-width:760px){body{display:block}nav{width:100%;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:10px}nav h1{display:none}nav a{white-space:nowrap}.cols{grid-template-columns:1fr}main{padding:14px}}
+@media print{nav,.bar{display:none}}
+</style></head><body>
+<nav id="nav"></nav><main id="main"></main><dialog id="dlg"></dialog><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),today=()=>new Date().toISOString().slice(0,10),dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+const fmt=n=>'PKR '+Math.round(n).toLocaleString('en-US'),KEY='shms-v1';
+const TYPE_ITEM={Cow:'Beef',Buffalo:'Buffalo Meat',Goat:'Goat Meat',Sheep:'Mutton'};
+let db,role='',tok=sessionStorage.getItem('t')||'';
+const H=()=>({'Content-Type':'application/json',Authorization:'Bearer '+tok});
+async function load(keep){const r=await fetch('/api/state',{headers:H()});if(r.status==401)return login();const j=await r.json();role=j.role;db=j.state;go(keep?cur:'dash')}
+const api=async(m,u,b)=>{const r=await fetch('/api'+u,{method:m,headers:H(),body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status==401){login();return false}if(!r.ok){toast(j.error||'Request failed');return false}await load(true);return j};
+function login(){const d=$('#dlg');d.innerHTML='<h3 style="margin:0">Sign in</h3><form id="f"><label>Username<input name="u" required></label><label>Password<input name="p" type="password" required></label><p id="e" class="k"></p><button class="p">Sign in</button></form>';d.addEventListener('cancel',e=>e.preventDefault());if(!d.open)d.showModal();$('#f').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:e.target.u.value,password:e.target.p.value})});const j=await r.json();if(!r.ok){$('#e').textContent=j.error;return}tok=j.token;sessionStorage.setItem('t',tok);d.close();load()}}
+
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
+const nid=p=>p+'-'+String(++db.n).padStart(3,'0');
+const stot=s=>s.items.reduce((a,i)=>a+i.kg*i.price,0)-s.disc,sbal=s=>stot(s)-s.paid,scogs=s=>s.items.reduce((a,i)=>a+i.kg*i.cost,0);
+const cname=id=>(db.cust.find(c=>c.id==id)||{}).name||'-';
+const sum=(a,f)=>a.reduce((x,y)=>x+f(y),0),inMonth=d=>d.slice(0,7)==today().slice(0,7);
+function form(title,fields,vals,ok){const d=$('#dlg');
+d.innerHTML=`<h3 style="margin:0">${title}</h3><form id="f" method="dialog">`+fields.map(f=>`<label>${f[1]}${f[2]=='select'?`<select name="${f[0]}">${f[3].map(o=>`<option value="${o[0]??o}" ${(vals[f[0]]==(o[0]??o))?'selected':''}>${o[1]??o}</option>`).join('')}</select>`:`<input name="${f[0]}" type="${f[2]}" step="any" value="${vals[f[0]]??''}" required>`}</label>`).join('')+`<div class="bar" style="margin:16px 0 0"><button class="p">Save</button><button type="button" onclick="$('#dlg').close()">Cancel</button></div></form>`;
+d.showModal();$('#f').onsubmit=e=>{e.preventDefault();const o={};fields.forEach(f=>{const v=new FormData(e.target).get(f[0]);o[f[0]]=f[2]=='number'?+v:v.trim()});const r=ok(o);if(r&&r.then)r.then(x=>{if(x!==false){d.close();if(x&&x.inv)setTimeout(()=>inv(x.inv))}});else if(r!==false)d.close()}}
+const tbl=(h,r)=>`<div class="card"><div class="bar"><input placeholder="Search..." oninput="flt(this)"></div><div class="tw"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.length?r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}" style="color:var(--mut)">Nothing here yet. Use the Add button above.</td></tr>`}</tbody></table></div></div>`;
+window.flt=i=>{const q=i.value.toLowerCase();i.closest('.card').querySelectorAll('tbody tr').forEach(t=>t.style.display=t.textContent.toLowerCase().includes(q)?'':'none')};
+const stat=s=>`<span class="b ${s=='Rejected'?'w':s=='Received'?'n':''}">${s}</span>`;
+const ab=(l,fn,c='')=>`<button class="s ${c}" onclick="${fn}">${l}</button>`;
+const card=(k,v)=>`<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`;
+const fin=()=>{const rev=sum(db.sales,stot),cogs=sum(db.sales,scogs),opx=sum(db.exp,e=>e.amt);return{rev,cogs,opx,gp:rev-cogs,np:rev-cogs-opx,recv:sum(db.sales,sbal)}};
+const V={
+dash(){const f=fin(),ts=db.sales.filter(s=>s.date==today()),ms=db.sales.filter(s=>inMonth(s.date)),te=db.exp.filter(e=>e.date==today()),low=db.inv.filter(i=>i.kg<i.min);
+const days=[...Array(7)].map((_,i)=>dAgo(6-i)),dv=days.map(d=>sum(db.sales.filter(s=>s.date==d),stot)),mx=Math.max(...dv,1),im=Math.max(...db.inv.map(i=>i.kg),1);
+return`<h2>Dashboard</h2><div class="grid">${card('Livestock received',db.livestock.length)}${card('Slaughtered',db.livestock.filter(a=>a.status=='Slaughtered').length)}${card('Meat in stock',sum(db.inv.filter(i=>!['Bones','Fat'].includes(i.id)),i=>i.kg)+' kg')}${card("Today's sales",fmt(sum(ts,stot)))}${card("Today's expenses",fmt(sum(te,e=>e.amt)))}${card('Monthly revenue',fmt(sum(ms,stot)))}${card('Net profit (all time)',fmt(f.np))}${card('Pending payments',fmt(f.recv))}</div>
+${low.length?`<div class="card" style="border-color:var(--r)"><b>Low stock:</b> ${low.map(i=>`${i.id} (${i.kg} kg, min ${i.min})`).join(', ')}</div>`:''}
+<div class="cols"><div class="card"><b>Sales, last 7 days</b><div class="bars">${dv.map((v,i)=>`<div title="${fmt(v)}"><i style="height:${v/mx*110}px"></i>${days[i].slice(5)}</div>`).join('')}</div></div>
+<div class="card"><b>Inventory by item (kg)</b><div class="bars">${db.inv.map(i=>`<div><i style="height:${i.kg/im*110}px;background:${i.kg<i.min?'var(--r)':'var(--g)'}"></i>${i.id.split(' ')[0]}</div>`).join('')}</div></div></div>
+<div class="card"><b>Recent sales</b>${db.sales.slice(-4).reverse().map(s=>`<div>${s.id} · ${cname(s.cid)} · ${fmt(stot(s))}</div>`).join('')}</div>`},
+live(){return`<h2>Livestock</h2><div class="bar">${ab('+ Add livestock',"addL()",'p')}</div>`+tbl(['ID','Type','Breed','Weight','Supplier','Price','Date','Status',''],db.livestock.map(a=>[a.id,a.type,a.breed,a.wt+' kg',a.supplier,fmt(a.price),a.date,stat(a.status),(a.status=='Received'?ab('Approve',`stL('${a.id}','Approved')`)+ab('Reject',`stL('${a.id}','Rejected')`,'d'):'')+ab('Edit',`addL('${a.id}')`)+ab('Delete',`delL('${a.id}')`,'d')]))},
+slau(){return`<h2>Slaughter records</h2><div class="bar">${ab('+ New slaughter',"addS()",'p')}</div>`+tbl(['ID','Animal','Date','Live kg','Meat kg','Bones','Fat','Waste','Yield %'],db.slaughter.map(s=>[s.id,s.aid,s.date,s.live,s.meat,s.bones,s.fat,s.waste,(s.meat/s.live*100).toFixed(1)+'%']))},
+inv(){return`<h2>Meat inventory</h2>`+tbl(['Item','Stock (kg)','Minimum','Avg cost/kg','Status',''],db.inv.map(i=>[i.id,i.kg.toFixed(1),i.min,fmt(i.cost),i.kg<i.min?'<span class="b w">Low stock</span>':'<span class="b">OK</span>',ab('Adjust stock',`adjI('${i.id}')`)]))},
+sale(){return`<h2>Sales</h2><div class="bar">${ab('+ New sale',"addSale()",'p')}</div>`+tbl(['Invoice','Date','Customer','Total','Paid','Balance',''],[...db.sales].reverse().map(s=>[s.id,s.date,cname(s.cid),fmt(stot(s)),fmt(s.paid),sbal(s)>0?`<span class="b w">${fmt(sbal(s))}</span>`:'<span class="b">Paid</span>',ab('Invoice',`inv('${s.id}')`)]))},
+exp(){return`<h2>Expenses</h2><div class="bar">${ab('+ Add expense',"addE()",'p')}</div>`+tbl(['ID','Date','Category','Description','Amount',''],[...db.exp].reverse().map(e=>[e.id,e.date,e.cat,e.desc,fmt(e.amt),ab('Edit',`addE('${e.id}')`)+ab('Delete',`delE('${e.id}')`,'d')]))},
+cust(){return`<h2>Customers</h2><div class="bar">${ab('+ Add customer',"addC()",'p')}</div>`+tbl(['ID','Name','Phone','Type','Total purchases','Outstanding',''],db.cust.map(c=>{const s=db.sales.filter(x=>x.cid==c.id),o=sum(s,sbal);return[c.id,c.name,c.phone,c.type,fmt(sum(s,stot)),o>0?`<span class="b w">${fmt(o)}</span>`:'-',(o>0?ab('Receive payment',`payC('${c.id}')`):'')+ab('Delete',`delC('${c.id}')`,'d')]}))},
+rep(){const f=fin(),r=(a,b,bold)=>`<tr><td>${bold?'<b>'+a+'</b>':a}</td><td>${bold?'<b>'+fmt(b)+'</b>':fmt(b)}</td></tr>`,bySup={};db.livestock.forEach(a=>bySup[a.supplier]=(bySup[a.supplier]||0)+a.price);
+return`<h2>Profit and loss</h2><div class="card"><table>${r('Revenue (net of discounts)',f.rev)}${r('Cost of goods sold (weighted average)',-f.cogs)}${r('Gross profit',f.gp,1)}${r('Operating expenses',-f.opx)}${r('Net profit',f.np,1)}${r('Pending receivables',f.recv)}</table><p class="k">Livestock purchases are counted once, as inventory cost that flows into cost of goods sold, never as an operating expense.</p></div>
+<div class="card"><b>Livestock purchases by supplier</b><table>${Object.entries(bySup).map(([k,v])=>r(k,v)).join('')}</table></div><div class="bar">${ab('Reset demo data',"resetD()",'d')}</div>`}};
+const NAV=[['dash','Dashboard'],['live','Livestock'],['slau','Slaughter'],['inv','Inventory'],['sale','Sales'],['cust','Customers'],['exp','Expenses'],['rep','Reports']];let cur='dash';
+function go(v){cur=v;$('#nav').innerHTML='<h1>Slaughterhouse <span>MS</span></h1>'+NAV.map(n=>`<a tabindex=0 class="${n[0]==v?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')+`<a onclick="sessionStorage.clear();location.reload()">Sign out (${role})</a>`;$('#main').innerHTML=V[v]()}
+window.go=go;
+const SUP=()=>[...new Set(db.livestock.map(a=>a.supplier))];
+window.addL=id=>{const a=db.livestock.find(x=>x.id==id)||{type:'Cow',date:today()};form(id?'Edit livestock':'Add livestock',[['type','Type','select',Object.keys(TYPE_ITEM)],['breed','Breed','text'],['wt','Weight (kg)','number'],['supplier','Supplier','text'],['price','Purchase price (PKR)','number'],['date','Purchase date','date']],a,o=>{if(o.wt<=0||o.price<0){toast('Enter a valid weight and price');return false}if(id)Object.assign(a,o);else db.livestock.push({id:nid('A'),status:'Received',...o});toast('Livestock saved');go(cur)})};
+window.stL=(id,s)=>{db.livestock.find(a=>a.id==id).status=s;toast('Marked '+s);go(cur)};
+window.delL=id=>{const a=db.livestock.find(x=>x.id==id);if(a.status=='Slaughtered')return toast('Slaughtered animals cannot be deleted');db.livestock=db.livestock.filter(x=>x!=a);toast('Deleted');go(cur)};
+window.addS=()=>{const el=db.livestock.filter(a=>['Received','Approved'].includes(a.status));if(!el.length)return toast('No animals ready for slaughter. Add or approve one first.');
+form('New slaughter',[['aid','Animal','select',el.map(a=>[a.id,`${a.id} · ${a.type} · ${a.wt} kg`])],['date','Date','date'],['meat','Meat yield (kg)','number'],['bones','Bones (kg)','number'],['fat','Fat (kg)','number'],['waste','Wastage (kg)','number']],{date:today(),bones:0,fat:0,waste:0},o=>{const a=db.livestock.find(x=>x.id==o.aid);if(a.status=='Slaughtered'||o.meat<=0||o.meat+o.bones+o.fat+o.waste>a.wt){toast('Check the numbers: total output cannot exceed live weight '+a.wt+' kg');return false}
+const it=db.inv.find(i=>i.id==TYPE_ITEM[a.type]),c=a.price/o.meat;it.cost=(it.kg*it.cost+o.meat*c)/(it.kg+o.meat);it.kg+=o.meat;db.inv.find(i=>i.id=='Bones').kg+=o.bones;db.inv.find(i=>i.id=='Fat').kg+=o.fat;a.status='Slaughtered';db.slaughter.push({id:nid('S'),aid:o.aid,date:o.date,live:a.wt,meat:o.meat,bones:o.bones,fat:o.fat,waste:o.waste});toast(`Done. Yield ${(o.meat/a.wt*100).toFixed(1)}%, stock updated`);go('slau')})};
+window.adjI=id=>{const i=db.inv.find(x=>x.id==id);form('Adjust '+id,[['d','Add (+) or remove (-) kg','number'],['min','Minimum stock (kg)','number']],{d:0,min:i.min},o=>{if(i.kg+o.d<0){toast('Stock cannot go below zero');return false}i.kg+=o.d;i.min=o.min;toast('Inventory updated');go(cur)})};
+window.addSale=()=>{const items=db.inv.filter(i=>i.kg>0&&!['Bones','Fat'].includes(i.id));if(!items.length)return toast('No meat in stock to sell');
+form('New sale',[['cid','Customer','select',db.cust.map(c=>[c.id,c.name])],['inv','Product','select',items.map(i=>[i.id,`${i.id} (${i.kg.toFixed(1)} kg)`])],['kg','Quantity (kg)','number'],['price','Price per kg (PKR)','number'],['disc','Discount (PKR)','number'],['paid','Paid now (PKR)','number']],{disc:0,paid:0},o=>{const it=db.inv.find(i=>i.id==o.inv);if(o.kg<=0||o.kg>it.kg){toast('Only '+it.kg.toFixed(1)+' kg available');return false}
+const s={id:'INV-'+(1001+db.sales.length),date:today(),cid:o.cid,items:[{inv:o.inv,kg:o.kg,price:o.price,cost:it.cost}],disc:o.disc,paid:o.paid};if(o.paid>stot(s)){toast('Paid amount is more than the total');return false}it.kg-=o.kg;db.sales.push(s);toast('Sale recorded');save();inv(s.id)})};
+window.inv=id=>{const s=db.sales.find(x=>x.id==id),d=$('#dlg');d.innerHTML=`<h3 style="margin:0">Invoice ${s.id}</h3><p class="k">Slaughterhouse Management System · ${s.date}<br>Customer: ${cname(s.cid)}</p><table>${s.items.map(i=>`<tr><td>${i.inv}</td><td>${i.kg} kg × ${i.price}</td><td>${fmt(i.kg*i.price)}</td></tr>`).join('')}<tr><td colspan=2>Discount</td><td>-${fmt(s.disc)}</td></tr><tr><td colspan=2><b>Total</b></td><td><b>${fmt(stot(s))}</b></td></tr><tr><td colspan=2>Paid</td><td>${fmt(s.paid)}</td></tr><tr><td colspan=2>Balance</td><td>${fmt(sbal(s))}</td></tr></table><div class="bar" style="margin:16px 0 0"><button onclick="$('#dlg').close();go('sale')">Close</button></div>`;d.showModal()};
+const done=m=>r=>{if(r!==false)toast(m);return r};
+const CATS=['Employee salaries','Labor charges','Electricity','Water','Transportation','Equipment maintenance','Packaging','Rent','Other expenses'];
+window.addL=id=>{const a=db.livestock.find(x=>x.id==id)||{type:'Cow',date:today()};form(id?'Edit livestock':'Add livestock',[['type','Type','select',Object.keys(TYPE_ITEM)],['breed','Breed','text'],['wt','Weight (kg)','number'],['supplier','Supplier','text'],['price','Purchase price (PKR)','number'],['date','Purchase date','date']],a,o=>api(id?'PUT':'POST','/livestock'+(id?'/'+id:''),o).then(done('Livestock saved')))};
+window.stL=(id,st)=>api('POST','/livestock/'+id+'/status',{status:st}).then(done('Marked '+st));
+window.delL=id=>api('DELETE','/livestock/'+id).then(done('Deleted'));
+window.addS=()=>{const el=db.livestock.filter(a=>['Received','Approved'].includes(a.status));if(!el.length)return toast('No animals ready for slaughter. Add or approve one first.');
+form('New slaughter',[['aid','Animal','select',el.map(a=>[a.id,`${a.id} · ${a.type} · ${a.wt} kg`])],['date','Date','date'],['meat','Meat yield (kg)','number'],['bones','Bones (kg)','number'],['fat','Fat (kg)','number'],['waste','Wastage (kg)','number']],{date:today(),bones:0,fat:0,waste:0},o=>api('POST','/slaughter',o).then(done('Slaughter recorded, stock updated')))};
+window.adjI=id=>{const i=db.inv.find(x=>x.id==id);form('Adjust '+id,[['d','Add (+) or remove (-) kg','number'],['min','Minimum stock (kg)','number']],{d:0,min:i.min},o=>api('POST','/inventory/'+encodeURIComponent(id)+'/adjust',o).then(done('Inventory updated')))};
+window.addSale=()=>{const items=db.inv.filter(i=>i.kg>0&&!['Bones','Fat'].includes(i.id));if(!items.length)return toast('No meat in stock to sell');
+form('New sale',[['cid','Customer','select',db.cust.map(c=>[c.id,c.name])],['inv','Product','select',items.map(i=>[i.id,`${i.id} (${i.kg.toFixed(1)} kg)`])],['kg','Quantity (kg)','number'],['price','Price per kg (PKR)','number'],['disc','Discount (PKR)','number'],['paid','Paid now (PKR)','number']],{disc:0,paid:0},o=>api('POST','/sales',o).then(done('Sale recorded')))};
+window.inv=id=>{const s=db.sales.find(x=>x.id==id),d=$('#dlg');d.innerHTML=`<h3 style="margin:0">Invoice ${s.id}</h3><p class="k">Slaughterhouse Management System · ${s.date}<br>Customer: ${cname(s.cid)}</p><table>${s.items.map(i=>`<tr><td>${i.inv}</td><td>${i.kg} kg × ${i.price}</td><td>${fmt(i.kg*i.price)}</td></tr>`).join('')}<tr><td colspan=2>Discount</td><td>-${fmt(s.disc)}</td></tr><tr><td colspan=2><b>Total</b></td><td><b>${fmt(stot(s))}</b></td></tr><tr><td colspan=2>Paid</td><td>${fmt(s.paid)}</td></tr><tr><td colspan=2>Balance</td><td>${fmt(sbal(s))}</td></tr></table><div class="bar" style="margin:16px 0 0"><button onclick="$('#dlg').close();go('sale')">Close</button></div>`;d.showModal()};
+window.addE=id=>{const e=db.exp.find(x=>x.id==id)||{cat:CATS[0],date:today()};form(id?'Edit expense':'Add expense',[['cat','Category','select',CATS],['desc','Description','text'],['amt','Amount (PKR)','number'],['date','Date','date']],e,o=>api(id?'PUT':'POST','/expenses'+(id?'/'+id:''),o).then(done('Expense saved')))};
+window.delE=id=>api('DELETE','/expenses/'+id).then(done('Expense deleted'));
+window.addC=()=>form('Add customer',[['name','Full name','text'],['phone','Phone','text'],['type','Type','select',['Retail','Wholesale','Business']]],{type:'Retail'},o=>api('POST','/customers',o).then(done('Customer added')));
+window.delC=id=>api('DELETE','/customers/'+id).then(done('Deleted'));
+window.payC=id=>{const tot=sum(db.sales.filter(s=>s.cid==id),sbal);form('Receive payment (owes '+fmt(tot)+')',[['amt','Amount received (PKR)','number']],{},o=>api('POST','/customers/'+id+'/payment',o).then(done('Payment recorded')))};
+window.resetD=()=>api('POST','/reset').then(done('Demo data restored'));
+load();
+</script></body></html>
