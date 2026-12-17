@@ -29,6 +29,25 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:10px}dialog input
 .bars{display:flex;align-items:flex-end;gap:8px;height:140px}.bars div{flex:1;text-align:center;font-size:11px;color:var(--mut)}.bars i{display:block;background:var(--g);border-radius:4px 4px 0 0;min-height:2px}
 dialog.login{max-width:380px;padding:28px;border-top:6px solid var(--g)}dialog.login::backdrop{background:var(--side)}dialog.login button{width:100%;padding:11px}.chk input{width:auto!important}
 @media(max-width:760px){input,select{font-size:16px}button{min-height:40px}.bar input{width:100%}body{display:block}nav{width:100%;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:10px}nav h1{display:none}nav a{white-space:nowrap}.cols{grid-template-columns:1fr}main{padding:14px}}
+.menu{display:none}
+dialog.login{width:min(860px,94vw);max-width:none;padding:0;border:0;overflow:auto}
+dialog.login::backdrop{background:linear-gradient(135deg,#101312,#1f4d36)}
+.lg{display:grid;grid-template-columns:1fr 1fr}
+.lg aside{background:linear-gradient(160deg,#2f9e63,#173f2b);color:#fff;padding:36px 30px}
+.lg aside h1{font-size:26px;line-height:1.25;margin:0 0 12px}.lg aside li{margin-bottom:6px}.lg aside ul{padding-left:18px}
+.lg section{padding:36px 30px}.lg section input:not([type=checkbox]){padding:11px}
+@media(max-width:760px){
+.lg{grid-template-columns:1fr}.lg aside{padding:22px}.lg aside ul{display:none}.lg section{padding:22px}
+nav{display:block;position:sticky;top:0;z-index:5;overflow:visible}
+nav h1{display:block;margin:6px 8px}
+.menu{display:block;position:absolute;right:10px;top:10px;background:transparent;color:#fff;border-color:#48514d}
+nav a{display:none}nav.open a{display:block;padding:12px}
+.tw thead{display:none}.tw table,.tw tbody,.tw tr,.tw td{display:block;width:100%}
+.tw tr{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.tw td{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;white-space:normal;border:0;padding:5px 0;text-align:right}
+.tw td[data-l]:not([data-l=""])::before{content:attr(data-l);margin-right:auto;color:var(--mut);font-size:13px}
+.grid{grid-template-columns:1fr 1fr}.v{font-size:18px}#main table td{white-space:normal}.card{overflow-wrap:anywhere}
+}
 @media print{nav,.bar{display:none}body{display:block;background:#fff;color:#000}.card{break-inside:avoid}}
 </style></head><body>
 <nav id="nav"></nav><main id="main"></main><dialog id="dlg"></dialog><div id="toast"></div>
@@ -40,9 +59,9 @@ const fmt=n=>'PKR '+Math.round(n).toLocaleString('en-US');
 const TYPE_ITEM={Cow:'Beef',Buffalo:'Buffalo Meat',Goat:'Goat Meat',Sheep:'Mutton'};
 let db,role='',tok=sessionStorage.getItem('t')||'';
 const H=()=>({'Content-Type':'application/json',Authorization:'Bearer '+tok});
-async function load(keep){const r=await fetch(API+'/api/state',{headers:H()});if(r.status==401)return login();const j=await r.json();role=j.role;db=j.state;go(keep?cur:'dash')}
+async function load(keep){let r,j;try{r=await fetch(API+'/api/state',{headers:H()});if(r.status==401)return login();j=await r.json();if(!r.ok)throw 0}catch(x){$('#main').innerHTML='<div class="card"><b>Cannot reach the server.</b><p class="k">Check the internet connection, then reload this page.</p></div>';return}role=j.role;db=j.state;go(keep?cur:'dash')}
 const api=async(m,u,b)=>{const r=await fetch(API+'/api'+u,{method:m,headers:H(),body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status==401){login();return false}if(!r.ok){toast(j.error||'Request failed');return false}await load(true);return j};
-function login(){const d=$('#dlg');d.className='login';d.innerHTML='<h2>Slaughterhouse MS</h2><p class="k">Sign in to manage stock, sales and profit. New accounts are created by the admin.</p><form id="f"><label>Username<input name="u" required></label><label>Password<input name="p" type="password" required></label><label class="chk"><input type="checkbox" onchange="this.form.p.type=this.checked?\'text\':\'password\'"> Show password</label><p id="e" role="alert" style="color:var(--r)"></p><button class="p">Sign in</button></form>';d.addEventListener('cancel',e=>e.preventDefault());if(!d.open)d.showModal();$('#f').onsubmit=async e=>{e.preventDefault();try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:e.target.u.value,password:e.target.p.value})});const j=await r.json();if(!r.ok){$('#e').textContent=j.error;return}tok=j.token;sessionStorage.setItem('t',tok);d.close();d.className='';await load()}catch(x){$('#e').textContent='Cannot reach the server'}}}
+function login(){const d=$('#dlg');d.className='login';d.innerHTML=`<div class="lg"><aside><h1>Slaughterhouse Management System</h1><p>Stock, sales and profit in one place.</p><ul><li>Livestock and slaughter records</li><li>Meat inventory with low-stock alerts</li><li>Sales, invoices and payments</li><li>Profit reports</li></ul></aside><section><h2>Sign in</h2><p class="k">Accounts are created by the admin.</p><form id="f"><label>Username<input name="u" autocomplete="username" autocapitalize="none" required></label><label>Password<input name="p" type="password" autocomplete="current-password" required></label><label class="chk"><input type="checkbox" onchange="this.form.p.type=this.checked?'text':'password'"> Show password</label><p id="e" role="alert" style="color:var(--r)"></p><button class="p">Sign in</button></form></section></div>`;d.addEventListener('cancel',e=>e.preventDefault());if(!d.open)d.showModal();$('#f').onsubmit=async e=>{e.preventDefault();try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:e.target.u.value,password:e.target.p.value})});const j=await r.json();if(!r.ok){$('#e').textContent=j.error;return}tok=j.token;sessionStorage.setItem('t',tok);d.close();d.className='';await load()}catch(x){$('#e').textContent='Cannot reach the server'}}}
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
 const stot=s=>s.items.reduce((a,i)=>a+i.kg*i.price,0)-s.disc,sbal=s=>stot(s)-s.paid,scogs=s=>s.items.reduce((a,i)=>a+i.kg*i.cost,0);
@@ -51,7 +70,7 @@ const sum=(a,f)=>a.reduce((x,y)=>x+f(y),0),inMonth=d=>d.slice(0,7)==today().slic
 function form(title,fields,vals,ok){const d=$('#dlg');
 d.innerHTML=`<h3 style="margin:0">${title}</h3><form id="f" method="dialog">`+fields.map(f=>`<label>${f[1]}${f[2]=='select'?`<select name="${f[0]}">${f[3].map(o=>`<option value="${o[0]??o}" ${(vals[f[0]]==(o[0]??o))?'selected':''}>${o[1]??o}</option>`).join('')}</select>`:`<input name="${f[0]}" type="${f[2]}" step="any" value="${vals[f[0]]??''}" required>`}</label>`).join('')+`<div class="bar" style="margin:16px 0 0"><button class="p">Save</button><button type="button" onclick="$('#dlg').close()">Cancel</button></div></form>`;
 d.showModal();$('#f').onsubmit=e=>{e.preventDefault();const o={};fields.forEach(f=>{const v=new FormData(e.target).get(f[0]);o[f[0]]=f[2]=='number'?+v:v.trim()});const r=ok(o);if(r&&r.then)r.then(x=>{if(x!==false){d.close();if(x&&x.inv)setTimeout(()=>inv(x.inv))}});else if(r!==false)d.close()}}
-const tbl=(h,r)=>`<div class="card"><div class="bar"><input placeholder="Search..." oninput="flt(this)"></div><div class="tw"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.length?r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}" style="color:var(--mut)">Nothing here yet. Use the Add button above.</td></tr>`}</tbody></table></div></div>`;
+const tbl=(h,r)=>`<div class="card"><div class="bar"><input placeholder="Search..." oninput="flt(this)"></div><div class="tw"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.length?r.map(x=>`<tr>${x.map((c,i)=>`<td data-l="${h[i]}">${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}" style="color:var(--mut)">Nothing here yet. Use the Add button above.</td></tr>`}</tbody></table></div></div>`;
 window.flt=i=>{const q=i.value.toLowerCase();i.closest('.card').querySelectorAll('tbody tr').forEach(t=>t.style.display=t.textContent.toLowerCase().includes(q)?'':'none')};
 const stat=s=>`<span class="b ${s=='Rejected'?'w':s=='Received'?'n':''}">${s}</span>`;
 const ab=(l,fn,c='')=>`<button class="s ${c}" onclick="${fn}">${l}</button>`;
@@ -75,7 +94,7 @@ rep(){const f=fin(),r=(a,b,bold)=>`<tr><td>${bold?'<b>'+a+'</b>':a}</td><td>${bo
 return`<h2>Profit and loss</h2><div class="card"><table>${r('Revenue (net of discounts)',f.rev)}${r('Cost of goods sold (weighted average)',-f.cogs)}${r('Gross profit',f.gp,1)}${r('Operating expenses',-f.opx)}${r('Net profit',f.np,1)}${r('Pending receivables',f.recv)}</table><p class="k">Livestock purchases are counted once, as inventory cost that flows into cost of goods sold, never as an operating expense.</p></div>
 <div class="card"><b>Livestock purchases by supplier</b><table>${Object.entries(bySup).map(([k,v])=>r(k,v)).join('')}</table></div><div class="bar">${ab('Reset demo data',"resetD()",'d')}</div>`}};
 const NAV=[['dash','Dashboard'],['live','Livestock'],['slau','Slaughter'],['inv','Inventory'],['sale','Sales'],['cust','Customers'],['exp','Expenses'],['sup','Suppliers'],['rep','Reports']];let cur='dash';
-function go(v){cur=v;$('#nav').innerHTML='<h1>Slaughterhouse <span>MS</span></h1>'+NAV.filter(n=>role!='STAFF'||!['exp','rep','sup'].includes(n[0])).map(n=>`<a tabindex=0 class="${n[0]==v?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')+`<a tabindex=0 onclick="openAcc()">Account</a><a tabindex=0 onclick="sessionStorage.clear();location.reload()">Sign out (${role})</a>`;$('#main').innerHTML=V[v]()}
+function go(v){cur=v;$('#nav').classList.remove('open');$('#nav').innerHTML='<h1>Slaughterhouse <span>MS</span></h1><button class="menu" aria-label="Menu" onclick="$(\'#nav\').classList.toggle(\'open\')">☰ Menu</button>'+NAV.filter(n=>role!='STAFF'||!['exp','rep','sup'].includes(n[0])).map(n=>`<a tabindex=0 class="${n[0]==v?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')+`<a tabindex=0 onclick="openAcc()">Account</a><a tabindex=0 onclick="sessionStorage.clear();location.reload()">Sign out (${role})</a>`;$('#main').innerHTML=V[v]()}
 window.go=go;
 let period=1,users=[];
 const since=()=>dAgo(period-1),inP=a=>a.filter(x=>x.date>=since()&&x.date<=today());
