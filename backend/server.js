@@ -17,11 +17,12 @@ const del=(c,id)=>col(c).deleteOne({_id:String(id)},S());
 const tx=fn=>async(...a)=>{if(als.getStore())return fn(...a);return client.withSession(s=>s.withTransaction(()=>als.run(s,()=>fn(...a))))};
 const dAgo=n=>new Date(Date.now()+18e6-n*864e5).toISOString().slice(0,10);
 const seed=tx(async()=>{
- for(const c of ['sales','payments','slaughter','livestock','customers','expenses','inventory','counters'])await col(c).deleteMany({},S());
+ for(const c of ['sales','payments','slaughter','livestock','customers','expenses','inventory','counters','suppliers'])await col(c).deleteMany({},S());
  const ins=(c,rows)=>col(c).insertMany(rows.map(({id,...r})=>({_id:id,...r})),S());
  await ins('livestock',[{id:'A-001',type:'Cow',breed:'Sahiwal',wt:380,supplier:'Rana Cattle Farm',price:210000,date:dAgo(6),status:'Slaughtered'},{id:'A-002',type:'Goat',breed:'Beetal',wt:42,supplier:'Malik Traders',price:38000,date:dAgo(4),status:'Slaughtered'},{id:'A-003',type:'Sheep',breed:'Kajli',wt:50,supplier:'Malik Traders',price:42000,date:dAgo(2),status:'Approved'},{id:'A-004',type:'Buffalo',breed:'Nili-Ravi',wt:450,supplier:'Rana Cattle Farm',price:260000,date:dAgo(1),status:'Received'}]);
  await ins('slaughter',[{id:'S-001',aid:'A-001',date:dAgo(5),live:380,meat:190,bones:48,fat:20,waste:12},{id:'S-002',aid:'A-002',date:dAgo(3),live:42,meat:19,bones:5,fat:2,waste:1}]);
  await ins('inventory',[{id:'Beef',kg:150,min:50,cost:1105},{id:'Mutton',kg:0,min:30,cost:0},{id:'Goat Meat',kg:11,min:20,cost:2000},{id:'Buffalo Meat',kg:0,min:40,cost:0},{id:'Bones',kg:53,min:10,cost:0},{id:'Fat',kg:22,min:5,cost:0}]);
+ await ins('suppliers',[{id:'SP-001',name:'Rana Cattle Farm',phone:'0301-1112233',address:'Kasur'},{id:'SP-002',name:'Malik Traders',phone:'0322-4445566',address:'Lahore'}]);
  await ins('customers',[{id:'C-001',name:'Al-Madina Butchers',phone:'0300-1234567',type:'Wholesale'},{id:'C-002',name:'Hamid Restaurant',phone:'0321-7654321',type:'Business'},{id:'C-003',name:'Walk-in customer',phone:'',type:'Retail'}]);
  await ins('sales',[{id:'INV-1001',date:dAgo(4),cid:'C-001',disc:500,paid:44500,items:[{inv:'Beef',kg:30,price:1500,cost:1105}]},{id:'INV-1002',date:dAgo(2),cid:'C-002',disc:0,paid:10000,items:[{inv:'Goat Meat',kg:8,price:2600,cost:2000}]},{id:'INV-1003',date:dAgo(0),cid:'C-003',disc:0,paid:15500,items:[{inv:'Beef',kg:10,price:1550,cost:1105}]}]);
  await ins('expenses',[{id:'E-001',cat:'Employee salaries',desc:'Staff salaries',amt:60000,date:dAgo(5)},{id:'E-002',cat:'Electricity',desc:'Cold room power',amt:18000,date:dAgo(3)},{id:'E-003',cat:'Transportation',desc:'Delivery van fuel',amt:6500,date:dAgo(0)}]);
@@ -48,7 +49,7 @@ app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','X-Frame-Op
  const o=req.headers.origin;if(o&&ORIGINS.includes(o))res.set({'Access-Control-Allow-Origin':o,'Vary':'Origin','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS'});
  if(req.method=='OPTIONS')return res.sendStatus(204);next()});
 app.use('/api',async(req,res,next)=>{try{await init();next()}catch(e){console.error(e);res.status(500).json({error:'Server is not configured correctly'})}});
-const auth=(req,res,next)=>{try{req.user=jwt.verify((req.headers.authorization||'').slice(7),SECRET,{algorithms:['HS256']});next()}catch(e){res.status(401).json({error:'Please sign in'})}};
+const auth=(req,res,next)=>{try{const t=jwt.verify((req.headers.authorization||'').slice(7),SECRET,{algorithms:['HS256']});col('users').findOne({_id:t.u}).then(u=>{if(!u)return res.status(401).json({error:'Please sign in'});req.user={u:u._id,role:u.role};next()}).catch(e=>fail(res,e))}catch(e){res.status(401).json({error:'Please sign in'})}};
 const audit=(u,a)=>add('audit',{at:new Date().toISOString(),user:u,action:a});
 const fail=(res,e)=>{if(!e.c)console.error(e);res.status(e.c||500).json({error:e.c?e.message:'Server error'})};
 const h=(roles,fn)=>[auth,async(req,res)=>{try{if(!roles.includes(req.user.role))throw E(403,'Your role cannot do this');
@@ -61,7 +62,7 @@ app.post('/api/login',async(req,res)=>{try{const{username,password}=req.body||{}
  if(!u||!good){await add('attempts',{k,at:new Date()});return res.status(401).json({error:'Wrong username or password'})}
  await col('attempts').deleteMany({k});await audit(u._id,'login');res.json({token:jwt.sign({u:u._id,role:u.role},SECRET,{expiresIn:'12h',algorithm:'HS256'}),role:u.role})}catch(e){fail(res,e)}});
 app.get('/api/state',auth,async(req,res)=>{try{
- res.json({role:req.user.role,state:{livestock:await all('livestock'),slaughter:await all('slaughter'),inv:await all('inventory'),cust:await all('customers'),sales:await all('sales'),exp:req.user.role=='STAFF'?[]:await all('expenses')}})}catch(e){fail(res,e)}});
+ res.json({role:req.user.role,state:{livestock:await all('livestock'),slaughter:await all('slaughter'),inv:await all('inventory'),sup:await all('suppliers'),cust:await all('customers'),sales:await all('sales'),exp:req.user.role=='STAFF'?[]:await all('expenses')}})}catch(e){fail(res,e)}});
 app.get('/api/audit',...h(ADM,async()=>(await col('audit').find({},{...S(),projection:{_id:0}}).sort({_id:-1}).limit(200).toArray())));
 const lv=b=>{const type=str(b.type,'Type');if(!TYPE_ITEM[type])throw E(400,'Unknown animal type');return[type,str(b.breed,'Breed'),num(b.wt,'Weight',0.001),str(b.supplier,'Supplier'),num(b.price,'Price'),dt(b.date)]};
 app.post('/api/livestock',...h(MGR,async b=>{const[type,breed,wt,supplier,price,date]=lv(b);await add('livestock',{_id:await nid('A'),type,breed,wt,supplier,price,date,status:'Received'})}));
@@ -88,6 +89,13 @@ const ex=b=>{const cat=str(b.cat,'Category');if(!CATS.includes(cat))throw E(400,
 app.post('/api/expenses',...h(MGR,async b=>{const x=ex(b);await add('expenses',{_id:await nid('E'),...x})}));
 app.put('/api/expenses/:id',...h(MGR,async(b,p)=>{if(!(await set('expenses',p.id,ex(b))).matchedCount)throw E(404,'Not found')}));
 app.delete('/api/expenses/:id',...h(MGR,async(b,p)=>{await del('expenses',p.id)}));
+const pass=v=>{v=String(v||'');if(v.length<8||v.length>72)throw E(400,'Password must be 8 to 72 characters');return bcrypt.hashSync(v,10)};
+app.post('/api/suppliers',...h(MGR,async b=>{const name=str(b.name,'Name');await add('suppliers',{_id:await nid('SP'),name,phone:opt(b.phone,30),address:opt(b.address,100)})}));
+app.delete('/api/suppliers/:id',...h(MGR,async(b,p)=>{await del('suppliers',p.id)}));
+app.get('/api/users',...h(ADM,async()=>(await all('users')).map(u=>({id:u.id,role:u.role}))));
+app.post('/api/users',...h(ADM,async b=>{const id=String(b.username||'').trim();if(!/^[a-z0-9_.]{3,30}$/i.test(id))throw E(400,'Username: 3 to 30 letters or numbers');if(!ALL.includes(b.role))throw E(400,'Invalid role');if(await get('users',id))throw E(409,'Username already exists');await add('users',{_id:id,hash:pass(b.password),role:b.role})}));
+app.delete('/api/users/:id',auth,(req,res,next)=>req.params.id==req.user.u?res.status(409).json({error:'You cannot delete your own account'}):next(),...h(ADM,async(b,p)=>{await del('users',p.id)}));
+app.post('/api/password',auth,(req,res,next)=>{req.body={...req.body,me:req.user.u};next()},...h(ALL,async function(b){const u=await col('users').findOne({_id:als.getStore()&&b.me},S());if(!u||!bcrypt.compareSync(String(b.old||''),u.hash))throw E(400,'Current password is wrong');await set('users',u._id,{hash:pass(b.password)})}));
 app.post('/api/reset',...h(ADM,async()=>{if(PROD&&process.env.ALLOW_RESET!='true')throw E(403,'Data reset is disabled on the live site');await seed()}));
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found'}));
 app.use((e,req,res,next)=>{res.status(e.status||500).json({error:'Invalid request'})});

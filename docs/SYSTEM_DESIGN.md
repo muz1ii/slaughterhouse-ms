@@ -50,4 +50,6 @@ Other collections: `expenses`, `payments`, `audit`, `attempts`, `counters`, `met
 | POST /api/customers, POST /api/customers/:id/payment | all |
 | DELETE /api/customers/:id | admin, manager |
 | POST/PUT/DELETE /api/expenses[/:id] | admin, manager |
-| POST /api/reset, GET /api/audit | admin |
+| POST /api/reset, GET /api/audit, GET/POST/DELETE /api/users[/:id] | admin |
+| POST/DELETE /api/suppliers[/:id] | admin, manager |
+| POST /api/password | all |

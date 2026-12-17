@@ -27,8 +27,9 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:10px}dialog input
 #toast{position:fixed;right:16px;bottom:16px;background:var(--side);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols .card{margin:0}
 .bars{display:flex;align-items:flex-end;gap:8px;height:140px}.bars div{flex:1;text-align:center;font-size:11px;color:var(--mut)}.bars i{display:block;background:var(--g);border-radius:4px 4px 0 0;min-height:2px}
-@media(max-width:760px){body{display:block}nav{width:100%;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:10px}nav h1{display:none}nav a{white-space:nowrap}.cols{grid-template-columns:1fr}main{padding:14px}}
-@media print{nav,.bar{display:none}}
+dialog.login{max-width:380px;padding:28px;border-top:6px solid var(--g)}dialog.login::backdrop{background:var(--side)}dialog.login button{width:100%;padding:11px}.chk input{width:auto!important}
+@media(max-width:760px){input,select{font-size:16px}button{min-height:40px}.bar input{width:100%}body{display:block}nav{width:100%;height:auto;position:static;display:flex;overflow-x:auto;gap:4px;padding:10px}nav h1{display:none}nav a{white-space:nowrap}.cols{grid-template-columns:1fr}main{padding:14px}}
+@media print{nav,.bar{display:none}body{display:block;background:#fff;color:#000}.card{break-inside:avoid}}
 </style></head><body>
 <nav id="nav"></nav><main id="main"></main><dialog id="dlg"></dialog><div id="toast"></div>
 <script src="config.js"></script>
@@ -41,7 +42,7 @@ let db,role='',tok=sessionStorage.getItem('t')||'';
 const H=()=>({'Content-Type':'application/json',Authorization:'Bearer '+tok});
 async function load(keep){const r=await fetch(API+'/api/state',{headers:H()});if(r.status==401)return login();const j=await r.json();role=j.role;db=j.state;go(keep?cur:'dash')}
 const api=async(m,u,b)=>{const r=await fetch(API+'/api'+u,{method:m,headers:H(),body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status==401){login();return false}if(!r.ok){toast(j.error||'Request failed');return false}await load(true);return j};
-function login(){const d=$('#dlg');d.innerHTML='<h3 style="margin:0">Sign in</h3><form id="f"><label>Username<input name="u" required></label><label>Password<input name="p" type="password" required></label><p id="e" class="k"></p><button class="p">Sign in</button></form>';d.addEventListener('cancel',e=>e.preventDefault());if(!d.open)d.showModal();$('#f').onsubmit=async e=>{e.preventDefault();try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:e.target.u.value,password:e.target.p.value})});const j=await r.json();if(!r.ok){$('#e').textContent=j.error;return}tok=j.token;sessionStorage.setItem('t',tok);d.close();await load()}catch(x){$('#e').textContent='Cannot reach the server'}}}
+function login(){const d=$('#dlg');d.className='login';d.innerHTML='<h2>Slaughterhouse MS</h2><p class="k">Sign in to manage stock, sales and profit. New accounts are created by the admin.</p><form id="f"><label>Username<input name="u" required></label><label>Password<input name="p" type="password" required></label><label class="chk"><input type="checkbox" onchange="this.form.p.type=this.checked?\'text\':\'password\'"> Show password</label><p id="e" role="alert" style="color:var(--r)"></p><button class="p">Sign in</button></form>';d.addEventListener('cancel',e=>e.preventDefault());if(!d.open)d.showModal();$('#f').onsubmit=async e=>{e.preventDefault();try{const r=await fetch(API+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:e.target.u.value,password:e.target.p.value})});const j=await r.json();if(!r.ok){$('#e').textContent=j.error;return}tok=j.token;sessionStorage.setItem('t',tok);d.close();d.className='';await load()}catch(x){$('#e').textContent='Cannot reach the server'}}}
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2200)};
 const stot=s=>s.items.reduce((a,i)=>a+i.kg*i.price,0)-s.disc,sbal=s=>stot(s)-s.paid,scogs=s=>s.items.reduce((a,i)=>a+i.kg*i.cost,0);
@@ -73,14 +74,32 @@ cust(){return`<h2>Customers</h2><div class="bar">${ab('+ Add customer',"addC()",
 rep(){const f=fin(),r=(a,b,bold)=>`<tr><td>${bold?'<b>'+a+'</b>':a}</td><td>${bold?'<b>'+fmt(b)+'</b>':fmt(b)}</td></tr>`,bySup={};db.livestock.forEach(a=>bySup[a.supplier]=(bySup[a.supplier]||0)+a.price);
 return`<h2>Profit and loss</h2><div class="card"><table>${r('Revenue (net of discounts)',f.rev)}${r('Cost of goods sold (weighted average)',-f.cogs)}${r('Gross profit',f.gp,1)}${r('Operating expenses',-f.opx)}${r('Net profit',f.np,1)}${r('Pending receivables',f.recv)}</table><p class="k">Livestock purchases are counted once, as inventory cost that flows into cost of goods sold, never as an operating expense.</p></div>
 <div class="card"><b>Livestock purchases by supplier</b><table>${Object.entries(bySup).map(([k,v])=>r(k,v)).join('')}</table></div><div class="bar">${ab('Reset demo data',"resetD()",'d')}</div>`}};
-const NAV=[['dash','Dashboard'],['live','Livestock'],['slau','Slaughter'],['inv','Inventory'],['sale','Sales'],['cust','Customers'],['exp','Expenses'],['rep','Reports']];let cur='dash';
-function go(v){cur=v;$('#nav').innerHTML='<h1>Slaughterhouse <span>MS</span></h1>'+NAV.filter(n=>role!='STAFF'||!['exp','rep'].includes(n[0])).map(n=>`<a tabindex=0 class="${n[0]==v?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')+`<a onclick="sessionStorage.clear();location.reload()">Sign out (${role})</a>`;$('#main').innerHTML=V[v]()}
+const NAV=[['dash','Dashboard'],['live','Livestock'],['slau','Slaughter'],['inv','Inventory'],['sale','Sales'],['cust','Customers'],['exp','Expenses'],['sup','Suppliers'],['rep','Reports']];let cur='dash';
+function go(v){cur=v;$('#nav').innerHTML='<h1>Slaughterhouse <span>MS</span></h1>'+NAV.filter(n=>role!='STAFF'||!['exp','rep','sup'].includes(n[0])).map(n=>`<a tabindex=0 class="${n[0]==v?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('')+`<a tabindex=0 onclick="openAcc()">Account</a><a tabindex=0 onclick="sessionStorage.clear();location.reload()">Sign out (${role})</a>`;$('#main').innerHTML=V[v]()}
 window.go=go;
+let period=1,users=[];
+const since=()=>dAgo(period-1),inP=a=>a.filter(x=>x.date>=since()&&x.date<=today());
+window.setP=n=>{period=+n;go('rep')};
+V.sup=()=>`<h2>Suppliers</h2><div class="bar">${ab('+ Add supplier','addP()','p')}</div>`+tbl(['ID','Name','Phone','Address',''],(db.sup||[]).map(s=>[s.id,s.name,s.phone,s.address,ab('Delete',`delP('${s.id}')`,'d')]));
+window.addP=()=>form('Add supplier',[['name','Name','text'],['phone','Phone','text'],['address','Address','text']],{},o=>api('POST','/suppliers',o).then(done('Supplier added')));
+window.delP=id=>confirm('Delete this supplier?')&&api('DELETE','/suppliers/'+id).then(done('Deleted'));
+V.acc=()=>`<h2>Account</h2><div class="bar">${ab('Change my password','chPw()','p')}${role=='ADMIN'?ab('+ Add user','addU()'):''}</div>`+(role=='ADMIN'?tbl(['Username','Role',''],users.map(u=>[u.id,u.role,ab('Delete',`delU('${u.id}')`,'d')])):'');
+const getU=async()=>{if(role!='ADMIN')return;const r=await fetch(API+'/api/users',{headers:H()});if(r.ok){users=await r.json();if(cur=='acc')go('acc')}};
+window.openAcc=()=>{go('acc');getU()};
+window.addU=()=>form('Add user',[['username','Username','text'],['password','Password (8+ characters)','password'],['role','Role','select',['STAFF','MANAGER','ADMIN']]],{},o=>api('POST','/users',o).then(done('User added')).then(x=>{getU();return x}));
+window.delU=id=>confirm('Delete this user?')&&api('DELETE','/users/'+id).then(done('Deleted')).then(getU);
+window.chPw=()=>form('Change password',[['old','Current password','password'],['password','New password (8+ characters)','password']],{},o=>api('POST','/password',o).then(done('Password changed')));
+const plain=v=>{const t=document.createElement('textarea');t.innerHTML=v??'';let s=t.value;if(typeof v=='string'&&/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+window.csv=()=>{const rows=[['Type','ID','Date','Detail','Amount PKR'],...inP(db.sales).map(s=>['Sale',s.id,s.date,cname(s.cid),stot(s)]),...inP(db.exp).map(e=>['Expense',e.id,e.date,e.cat,e.amt])];
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(plain).join(',')).join('\r\n')],{type:'text/csv'}));a.download=`report-${since()}-to-${today()}.csv`;a.click()};
+const allTime=V.rep;
+V.rep=()=>{const s=inP(db.sales),rev=sum(s,stot),cogs=sum(s,scogs),opx=sum(inP(db.exp),e=>e.amt);
+return`<h2>Reports</h2><div class="bar"><select aria-label="Period" onchange="setP(this.value)">${[[1,'Daily (today)'],[7,'Weekly (7 days)'],[30,'Monthly (30 days)']].map(o=>`<option value="${o[0]}" ${o[0]==period?'selected':''}>${o[1]}</option>`).join('')}</select>${ab('Export Excel (CSV)','csv()')}${ab('Print / Save PDF','print()')}</div><div class="grid">${card('Revenue',fmt(rev))}${card('Cost of goods',fmt(cogs))}${card('Expenses',fmt(opx))}${card('Net profit',fmt(rev-cogs-opx))}</div>`+allTime().replace('<h2>Profit and loss</h2>','<h2>All time</h2>')};
 const done=m=>r=>{if(r!==false)toast(m);return r};
 const CATS=['Employee salaries','Labor charges','Electricity','Water','Transportation','Equipment maintenance','Packaging','Rent','Other expenses'];
 window.addL=id=>{const a=db.livestock.find(x=>x.id==id)||{type:'Cow',date:today()};form(id?'Edit livestock':'Add livestock',[['type','Type','select',Object.keys(TYPE_ITEM)],['breed','Breed','text'],['wt','Weight (kg)','number'],['supplier','Supplier','text'],['price','Purchase price (PKR)','number'],['date','Purchase date','date']],a,o=>api(id?'PUT':'POST','/livestock'+(id?'/'+id:''),o).then(done('Livestock saved')))};
 window.stL=(id,st)=>api('POST','/livestock/'+id+'/status',{status:st}).then(done('Marked '+st));
-window.delL=id=>api('DELETE','/livestock/'+id).then(done('Deleted'));
+window.delL=id=>confirm('Delete this animal?')&&api('DELETE','/livestock/'+id).then(done('Deleted'));
 window.addS=()=>{const el=db.livestock.filter(a=>['Received','Approved'].includes(a.status));if(!el.length)return toast('No animals ready for slaughter. Add or approve one first.');
 form('New slaughter',[['aid','Animal','select',el.map(a=>[a.id,`${a.id} · ${a.type} · ${a.wt} kg`])],['date','Date','date'],['meat','Meat yield (kg)','number'],['bones','Bones (kg)','number'],['fat','Fat (kg)','number'],['waste','Wastage (kg)','number']],{date:today(),bones:0,fat:0,waste:0},o=>api('POST','/slaughter',o).then(done('Slaughter recorded, stock updated')))};
 window.adjI=id=>{const i=db.inv.find(x=>x.id==id);form('Adjust '+id,[['d','Add (+) or remove (-) kg','number'],['min','Minimum stock (kg)','number']],{d:0,min:i.min},o=>api('POST','/inventory/'+encodeURIComponent(id)+'/adjust',o).then(done('Inventory updated')))};
@@ -88,9 +107,9 @@ window.addSale=()=>{const items=db.inv.filter(i=>i.kg>0&&!['Bones','Fat'].includ
 form('New sale',[['cid','Customer','select',db.cust.map(c=>[c.id,c.name])],['inv','Product','select',items.map(i=>[i.id,`${i.id} (${i.kg.toFixed(1)} kg)`])],['kg','Quantity (kg)','number'],['price','Price per kg (PKR)','number'],['disc','Discount (PKR)','number'],['paid','Paid now (PKR)','number']],{disc:0,paid:0},o=>api('POST','/sales',o).then(done('Sale recorded')))};
 window.inv=id=>{const s=db.sales.find(x=>x.id==id),d=$('#dlg');d.innerHTML=`<h3 style="margin:0">Invoice ${s.id}</h3><p class="k">Slaughterhouse Management System · ${s.date}<br>Customer: ${cname(s.cid)}</p><table>${s.items.map(i=>`<tr><td>${i.inv}</td><td>${i.kg} kg × ${i.price}</td><td>${fmt(i.kg*i.price)}</td></tr>`).join('')}<tr><td colspan=2>Discount</td><td>-${fmt(s.disc)}</td></tr><tr><td colspan=2><b>Total</b></td><td><b>${fmt(stot(s))}</b></td></tr><tr><td colspan=2>Paid</td><td>${fmt(s.paid)}</td></tr><tr><td colspan=2>Balance</td><td>${fmt(sbal(s))}</td></tr></table><div class="bar" style="margin:16px 0 0"><button onclick="$('#dlg').close();go('sale')">Close</button></div>`;d.showModal()};
 window.addE=id=>{const e=db.exp.find(x=>x.id==id)||{cat:CATS[0],date:today()};form(id?'Edit expense':'Add expense',[['cat','Category','select',CATS],['desc','Description','text'],['amt','Amount (PKR)','number'],['date','Date','date']],e,o=>api(id?'PUT':'POST','/expenses'+(id?'/'+id:''),o).then(done('Expense saved')))};
-window.delE=id=>api('DELETE','/expenses/'+id).then(done('Expense deleted'));
+window.delE=id=>confirm('Delete this expense?')&&api('DELETE','/expenses/'+id).then(done('Expense deleted'));
 window.addC=()=>form('Add customer',[['name','Full name','text'],['phone','Phone','text'],['type','Type','select',['Retail','Wholesale','Business']]],{type:'Retail'},o=>api('POST','/customers',o).then(done('Customer added')));
-window.delC=id=>api('DELETE','/customers/'+id).then(done('Deleted'));
+window.delC=id=>confirm('Delete this customer?')&&api('DELETE','/customers/'+id).then(done('Deleted'));
 window.payC=id=>{const tot=sum(db.sales.filter(s=>s.cid==id),sbal);form('Receive payment (owes '+fmt(tot)+')',[['amt','Amount received (PKR)','number']],{},o=>api('POST','/customers/'+id+'/payment',o).then(done('Payment recorded')))};
 window.resetD=()=>api('POST','/reset').then(done('Demo data restored'));
 load();

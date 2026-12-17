@@ -28,3 +28,9 @@ test('API is not open to unknown origins',async()=>{const r=await fetch(base+'/a
 test('cashier cannot read expenses',async()=>{const t=await login('cashier');assert.deepEqual((await call('GET','/state',0,t)).j.state.exp,[])});
 test('impossible date is rejected',async()=>{const t=await login('manager');assert.equal((await call('POST','/expenses',{cat:'Rent',desc:'x',amt:1,date:'2026-02-31'},t)).s,400)});
 test('demo expenses exist and can be edited',async()=>{const t=await login('manager');assert.equal((await call('PUT','/expenses/E-001',{cat:'Rent',desc:'x',amt:5,date:'2026-01-01'},t)).s,200)});
+test('admin adds a user, user changes password, deleted user loses access',async()=>{const a=await login('admin');
+ assert.equal((await call('POST','/users',{username:'ali',password:'secret123',role:'STAFF'},a)).s,200);
+ const t=(await call('POST','/login',{username:'ali',password:'secret123'})).j.token;
+ assert.equal((await call('POST','/password',{old:'secret123',password:'newsecret1'},t)).s,200);
+ assert.equal((await call('POST','/users',{},t)).s,403);
+ assert.equal((await call('DELETE','/users/ali',0,a)).s,200);assert.equal((await call('GET','/state',0,t)).s,401)});

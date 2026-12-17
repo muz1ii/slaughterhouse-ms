@@ -4,8 +4,8 @@
 **Users:** Admin/Owner, Manager, Staff/Cashier.
 
 ## Scope
-In: login and roles, livestock, slaughter, inventory, customers, sales and invoices, expenses, profit and loss, dashboard, audit log.
-Out (future): PDF/Excel export, multi-branch, supplier payments module, notifications.
+In: login and roles, livestock, slaughter, inventory, customers, sales and invoices, expenses, profit and loss, dashboard, audit log, suppliers, user accounts, period reports, CSV and PDF export.
+Out (future): multi-branch, supplier payments module, notifications.
 
 ## Work breakdown and schedule
 | Week | Work | Output |

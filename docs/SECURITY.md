@@ -16,5 +16,5 @@
 ## Known limits (be ready to explain)
 - The CSP still allows inline scripts because the page uses inline handlers. Moving them to a script file would remove this.
 - The token is kept in `sessionStorage`, so a script injection would be able to read it; escaping and the CSP reduce that risk.
-- There is no screen to manage users or reset passwords; accounts are created from environment variables on first start.
+- The admin can add and delete users but cannot reset another user's forgotten password.
 - The rate limiter is per IP and username, so a determined attacker with many IPs is not stopped.
