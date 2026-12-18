@@ -33,13 +33,12 @@ const setup=tx(async()=>{
  const pw=(k,d)=>{const v=process.env[k];if(PROD&&(v||'').length<10)throw new Error('Set '+k+' (at least 10 characters)');return v||d};
  for(const[u,k,d,role] of [['admin','ADMIN_PASSWORD','admin123','ADMIN'],['manager','MANAGER_PASSWORD','manager123','MANAGER'],['cashier','STAFF_PASSWORD','cashier123','STAFF']])await add('users',{_id:u,hash:bcrypt.hashSync(pw(k,d),10),role});
  await seed();await add('meta',{_id:'setup'})});
-let ready;const init=()=>ready||(ready=(async()=>{await connect();await col('attempts').createIndex({at:1},{expireAfterSeconds:900});await setup()})().catch(e=>{ready=null;throw e}));
+let ready;const init=()=>ready||(ready=(async()=>{await connect();await setup()})().catch(e=>{ready=null;throw e}));
 const nid=async p=>{const r=await col('counters').findOneAndUpdate({_id:'seq'},{$inc:{n:1}},{...S(),returnDocument:'after'});return p+'-'+String(r.n).padStart(3,'0')};
 const E=(c,m)=>Object.assign(new Error(m),{c});
-const esc=v=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(v,n,min=0)=>{v=Number(v);if(!Number.isFinite(v)||v<min)throw E(400,n+' is invalid');return v};
-const str=(v,n)=>{v=String(v??'').trim().slice(0,100);if(!v)throw E(400,n+' is required');return esc(v)};
-const opt=(v,m)=>esc(String(v??'').trim().slice(0,m));
+const str=(v,n)=>{v=String(v??'').trim().slice(0,100);if(!v)throw E(400,n+' is required');return v};
+const opt=(v,m)=>String(v??'').trim().slice(0,m);
 const dt=v=>{const d=new Date(v+'T00:00:00Z');if(!/^\d{4}-\d\d-\d\d$/.test(String(v))||isNaN(d)||d.toISOString().slice(0,10)!==v)throw E(400,'Date is invalid');return v};
 const MGR=['ADMIN','MANAGER'],ALL=[...MGR,'STAFF'],ADM=['ADMIN'];
 const TYPE_ITEM={Cow:'Beef',Buffalo:'Buffalo Meat',Goat:'Goat Meat',Sheep:'Mutton'},CATS=['Employee salaries','Labor charges','Electricity','Water','Transportation','Equipment maintenance','Packaging','Rent','Other expenses'];
@@ -49,20 +48,21 @@ app.use((req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','X-Frame-Op
  const o=req.headers.origin;if(o&&ORIGINS.includes(o))res.set({'Access-Control-Allow-Origin':o,'Vary':'Origin','Access-Control-Allow-Headers':'Content-Type,Authorization','Access-Control-Allow-Methods':'GET,POST,PUT,DELETE,OPTIONS'});
  if(req.method=='OPTIONS')return res.sendStatus(204);next()});
 app.use('/api',async(req,res,next)=>{try{await init();next()}catch(e){console.error(e);res.status(500).json({error:'Server is not configured correctly'})}});
-const auth=(req,res,next)=>{try{const t=jwt.verify((req.headers.authorization||'').slice(7),SECRET,{algorithms:['HS256']});col('users').findOne({_id:t.u}).then(u=>{if(!u)return res.status(401).json({error:'Please sign in'});req.user={u:u._id,role:u.role};next()}).catch(e=>fail(res,e))}catch(e){res.status(401).json({error:'Please sign in'})}};
+const auth=(req,res,next)=>{try{const t=jwt.verify((req.headers.authorization||'').slice(7),SECRET,{algorithms:['HS256']});col('users').findOne({_id:t.u}).then(u=>{if(!u||(u.v||0)!==(t.v||0))return res.status(401).json({error:'Please sign in'});req.user={u:u._id,role:u.role};next()}).catch(e=>fail(res,e))}catch(e){res.status(401).json({error:'Please sign in'})}};
 const audit=(u,a)=>add('audit',{at:new Date().toISOString(),user:u,action:a});
 const fail=(res,e)=>{if(!e.c)console.error(e);res.status(e.c||500).json({error:e.c?e.message:'Server error'})};
 const h=(roles,fn)=>[auth,async(req,res)=>{try{if(!roles.includes(req.user.role))throw E(403,'Your role cannot do this');
  const out=await tx(async()=>{const r=await fn(req.body||{},req.params);await audit(req.user.u,req.method+' '+req.path);return r})();res.json(out||{ok:true})}catch(e){fail(res,e)}}];
 const DUMMY=bcrypt.hashSync('no-such-user',10);
-app.post('/api/login',async(req,res)=>{try{const{username,password}=req.body||{};const name=String(username||'').slice(0,40),k=String(req.ip)+'|'+name;
- if(await col('attempts').countDocuments({k,at:{$gt:new Date(Date.now()-9e5)}})>=5)return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});
- const u=await col('users').findOne({_id:name});
+app.post('/api/login',async(req,res)=>{try{const{username,password}=req.body||{};
+ const u=await col('users').findOne({_id:String(username||'').trim().slice(0,40)});
  const good=bcrypt.compareSync(String(password||''),u?u.hash:DUMMY);
- if(!u||!good){await add('attempts',{k,at:new Date()});return res.status(401).json({error:'Wrong username or password'})}
- await col('attempts').deleteMany({k});await audit(u._id,'login');res.json({token:jwt.sign({u:u._id,role:u.role},SECRET,{expiresIn:'12h',algorithm:'HS256'}),role:u.role})}catch(e){fail(res,e)}});
+ // no lockout; a short pause on failure slows down password guessing
+ if(!u||!good){await new Promise(r=>setTimeout(r,500));return res.status(401).json({error:'Wrong username or password'})}
+ await audit(u._id,'login');res.json({token:jwt.sign({u:u._id,role:u.role,v:u.v||0},SECRET,{expiresIn:'12h',algorithm:'HS256'}),role:u.role})}catch(e){fail(res,e)}});
 app.get('/api/state',auth,async(req,res)=>{try{
- res.json({role:req.user.role,state:{livestock:await all('livestock'),slaughter:await all('slaughter'),inv:await all('inventory'),sup:await all('suppliers'),cust:await all('customers'),sales:await all('sales'),exp:req.user.role=='STAFF'?[]:await all('expenses')}})}catch(e){fail(res,e)}});
+ const[livestock,slaughter,inv,sup,cust,sales,exp]=await Promise.all(['livestock','slaughter','inventory','suppliers','customers','sales','expenses'].map(c=>c=='expenses'&&req.user.role=='STAFF'?[]:all(c)));
+ res.json({user:req.user.u,role:req.user.role,state:{livestock,slaughter,inv,sup,cust,sales,exp}})}catch(e){fail(res,e)}});
 app.get('/api/audit',...h(ADM,async()=>(await col('audit').find({},{...S(),projection:{_id:0}}).sort({_id:-1}).limit(200).toArray())));
 const lv=b=>{const type=str(b.type,'Type');if(!TYPE_ITEM[type])throw E(400,'Unknown animal type');return[type,str(b.breed,'Breed'),num(b.wt,'Weight',0.001),str(b.supplier,'Supplier'),num(b.price,'Price'),dt(b.date)]};
 app.post('/api/livestock',...h(MGR,async b=>{const[type,breed,wt,supplier,price,date]=lv(b);await add('livestock',{_id:await nid('A'),type,breed,wt,supplier,price,date,status:'Received'})}));
@@ -93,12 +93,13 @@ const pass=v=>{v=String(v||'');if(v.length<8||v.length>72)throw E(400,'Password 
 app.post('/api/suppliers',...h(MGR,async b=>{const name=str(b.name,'Name');await add('suppliers',{_id:await nid('SP'),name,phone:opt(b.phone,30),address:opt(b.address,100)})}));
 app.delete('/api/suppliers/:id',...h(MGR,async(b,p)=>{await del('suppliers',p.id)}));
 app.get('/api/users',...h(ADM,async()=>(await all('users')).map(u=>({id:u.id,role:u.role}))));
-app.post('/api/users',...h(ADM,async b=>{const id=String(b.username||'').trim();if(!/^[a-z0-9_.]{3,30}$/i.test(id))throw E(400,'Username: 3 to 30 letters or numbers');if(!ALL.includes(b.role))throw E(400,'Invalid role');if(await get('users',id))throw E(409,'Username already exists');await add('users',{_id:id,hash:pass(b.password),role:b.role})}));
+app.post('/api/users',...h(ADM,async b=>{const id=String(b.username||'').trim();if(!/^[a-z0-9_.]{3,30}$/i.test(id))throw E(400,'Username: 3 to 30 letters or numbers');if(!['MANAGER','STAFF'].includes(b.role))throw E(400,'Role must be Manager or Staff');if(await get('users',id))throw E(409,'Username already exists');await add('users',{_id:id,hash:pass(b.password),role:b.role})}));
 app.delete('/api/users/:id',auth,(req,res,next)=>req.params.id==req.user.u?res.status(409).json({error:'You cannot delete your own account'}):next(),...h(ADM,async(b,p)=>{await del('users',p.id)}));
+app.post('/api/users/:id/password',...h(ADM,async(b,p)=>{const u=await get('users',p.id);if(!u||u.role=='ADMIN')throw E(404,'User not found');await set('users',p.id,{hash:pass(b.password),v:(u.v||0)+1})}));
 app.post('/api/password',auth,(req,res,next)=>{req.body={...req.body,me:req.user.u};next()},...h(ALL,async function(b){const u=await col('users').findOne({_id:als.getStore()&&b.me},S());if(!u||!bcrypt.compareSync(String(b.old||''),u.hash))throw E(400,'Current password is wrong');await set('users',u._id,{hash:pass(b.password)})}));
 app.post('/api/reset',...h(ADM,async()=>{if(PROD&&process.env.ALLOW_RESET!='true')throw E(403,'Data reset is disabled on the live site');await seed()}));
 app.use('/api',(req,res)=>res.status(404).json({error:'Not found'}));
 app.use((e,req,res,next)=>{res.status(e.status||500).json({error:'Invalid request'})});
-if(!process.env.VERCEL)app.use(express.static(path.join(__dirname,'..','frontend')));
+if(!process.env.VERCEL)app.use(express.static(path.join(__dirname,'..','frontend','dist')));
 if(require.main===module)app.listen(process.env.PORT||3000,()=>console.log('Running on port '+(process.env.PORT||3000)));
 module.exports=app;module.exports.close=async()=>{if(client)await client.close()};

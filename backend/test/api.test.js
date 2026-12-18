@@ -20,10 +20,13 @@ test('payment reduces the outstanding balance',async()=>{const t=await login('ca
  assert.equal((await call('POST','/customers/C-002/payment',{amt:800},t)).s,200);
  const s=(await call('GET','/state',0,t)).j.state.sales.find(x=>x.id=='INV-1002');assert.equal(s.paid,10800);
  assert.equal((await call('POST','/customers/C-002/payment',{amt:99999},t)).s,400)});
-test('customer names are escaped (XSS)',async()=>{const t=await login('cashier');
- assert.equal((await call('POST','/customers',{name:'<img src=x onerror=alert(1)>',phone:'1',type:'Retail'},t)).s,200);
- const c=(await call('GET','/state',0,t)).j.state.cust.at(-1);assert.ok(!c.name.includes('<'))});
-test('login is rate limited after repeated failures',async()=>{let last;for(let i=0;i<6;i++)last=await call('POST','/login',{username:'ratelimit',password:'bad'});assert.equal(last.s,429)});
+test('wrong passwords never lock the account',async()=>{for(let i=0;i<6;i++)await call('POST','/login',{username:'admin',password:'bad'});assert.ok(await login('admin'))});
+test('admin cannot create another admin; password reset signs the user out',async()=>{const a=await login('admin');
+ assert.equal((await call('POST','/users',{username:'boss2',password:'secret123',role:'ADMIN'},a)).s,400);
+ await call('POST','/users',{username:'sara',password:'secret123',role:'STAFF'},a);
+ const t=(await call('POST','/login',{username:'sara',password:'secret123'})).j.token;
+ assert.equal((await call('POST','/users/sara/password',{password:'changed123'},a)).s,200);
+ assert.equal((await call('GET','/state',0,t)).s,401)});
 test('API is not open to unknown origins',async()=>{const r=await fetch(base+'/api/state',{headers:{Origin:'https://evil.example'}});assert.equal(r.headers.get('access-control-allow-origin'),null)});
 test('cashier cannot read expenses',async()=>{const t=await login('cashier');assert.deepEqual((await call('GET','/state',0,t)).j.state.exp,[])});
 test('impossible date is rejected',async()=>{const t=await login('manager');assert.equal((await call('POST','/expenses',{cat:'Rent',desc:'x',amt:1,date:'2026-02-31'},t)).s,400)});
