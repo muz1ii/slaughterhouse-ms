@@ -5,7 +5,7 @@ A web system for a slaughterhouse and meat shop. It follows an animal from the g
 - **Frontend:** React 18 + Vite (code-split, installable on phones, light and dark theme)
 - **Backend:** Node.js + Express REST API, JWT authentication, role-based authorization
 - **Database:** MongoDB (Atlas). Without a connection string it uses a built-in in-memory demo database, so it runs with no setup.
-- **Tests:** 16 API tests (`npm test`), run on CI against the demo database and a real MongoDB replica set
+- **Tests:** 17 API tests (`npm test`) run on GitHub Actions; `TEST_MONGO=1 npm test` runs the same tests on a real MongoDB replica set
 
 Docs: [Project plan](docs/PROJECT_PLAN.md) · [System design](docs/SYSTEM_DESIGN.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md)
 
