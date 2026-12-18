@@ -1,7 +1,7 @@
 # System design
 ## Architecture
 Two separate parts, deployed separately:
-- **Frontend** (`frontend/`): static HTML/JS single-page app. Hosted on Vercel.
+- **Frontend** (`frontend/`): React (Vite) single-page app. Hosted on Vercel.
 - **Backend** (`backend/`): Node.js + Express REST API. Hosted on Vercel as a serverless function.
 - **Database:** MongoDB (Atlas).
 
@@ -11,7 +11,7 @@ Auth: `POST /api/login` checks a bcrypt-hashed password and returns a signed JWT
 ## Roles
 | Role | Can do |
 |---|---|
-| ADMIN | Everything, plus audit log and data reset |
+| ADMIN (only one) | Everything, plus creating Manager and Staff users and resetting their passwords |
 | MANAGER | Livestock, slaughter, inventory, expenses, customers, sales |
 | STAFF | Sales, customers, payments |
 
@@ -30,7 +30,7 @@ erDiagram
   SALES { text id PK  text cid FK  real disc  real paid }
   SALE_ITEMS { int id PK  text sale_id FK  text inv FK  real kg  real price  real cost }
 ```
-Other collections: `expenses`, `payments`, `audit`, `attempts`, `counters`, `meta`.
+Other collections: `expenses`, `audit`, `counters`, `meta`.
 
 ## Business rules (enforced in the server, inside transactions)
 - A slaughter adds meat, bones and fat to stock and marks the animal Slaughtered. An animal cannot be slaughtered twice, and output cannot exceed live weight.
