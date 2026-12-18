@@ -1,31 +1,77 @@
 # Slaughterhouse Management System
-Separate frontend and backend. Frontend: React (Vite). Backend: Node.js, Express, MongoDB. One admin creates Manager and Staff accounts; each role gets its own portal.
-Docs: [Project plan](docs/PROJECT_PLAN.md) · [System design](docs/SYSTEM_DESIGN.md) · [Security](docs/SECURITY.md)
 
-## Folders
-    backend/    REST API, database code, tests, Vercel config
-    frontend/   React website (src/, Vercel config)
-    docs/       plan, design, security
+A web system for a slaughterhouse and meat shop. It follows an animal from the gate to the invoice: livestock intake and approval, slaughter yield, meat stock with cost per kg, sales with credit and payments, expenses, and a profit and loss report.
+
+- **Frontend:** React 18 + Vite (code-split, installable on phones, light and dark theme)
+- **Backend:** Node.js + Express REST API, JWT authentication, role-based authorization
+- **Database:** MongoDB (Atlas). Without a connection string it uses a built-in in-memory demo database, so it runs with no setup.
+- **Tests:** 16 API tests (`npm test`), run on CI against the demo database and a real MongoDB replica set
+
+Docs: [Project plan](docs/PROJECT_PLAN.md) · [System design](docs/SYSTEM_DESIGN.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md)
+
+## Features
+
+| Area | What you can do |
+|---|---|
+| Sign in | Username and password, show/hide password, keep me signed in, disabled accounts are refused |
+| Users (admin) | The administrator creates every account, sets the role, disables, resets passwords, deletes. There is no public sign-up. |
+| Dashboard | Sales today and this month, net profit, money owed by customers, stock value, low-stock alerts, 14-day chart, latest invoices, best sellers |
+| Livestock | Receive, edit, approve or reject, delete, filter by status |
+| Slaughter | Record meat, bones, fat and wastage per animal; yield percentage; stock and cost update automatically |
+| Stock | Levels for meat and by-products, alert level, cost per kg (weighted average), manual adjustments with a reason |
+| Suppliers | Contacts and how much was bought from each |
+| Sales | Point of sale with several products per invoice, discount, part payment, printable invoice |
+| Customers | Balances, invoice history, receive payments (oldest invoice is cleared first) |
+| Expenses | Nine categories, date and category filters, CSV export |
+| Reports | Profit and loss for any period, expenses by category, product profit, top customers, CSV export, print |
+| Activity log (admin) | Who did what and when |
+
+### Roles
+
+| Role | Access |
+|---|---|
+| Administrator | Everything, plus users and the activity log |
+| Manager | Livestock, slaughter, stock, suppliers, customers, sales, expenses, reports |
+| Cashier | Sales, customers, payments and stock levels. Never sees costs, profit or expenses. |
+
+The role is checked on the server for every request. Hiding a menu item is only for convenience.
 
 ## Run on your computer
-    cd frontend && npm install && npm run build
-    cd ../backend && npm install
-    # copy .env.example to .env and set MONGODB_URI
-    npm test
-    npm start          # open http://localhost:3000 (the backend also serves the built frontend)
-    # live editing: run `npm start` in backend, then `npm run dev` in frontend (http://localhost:5173)
-Demo logins (local only): `admin/admin123`, `manager/manager123`, `cashier/cashier123`.
 
-## Deploy on Vercel (two projects from this one repository)
-1. **Database:** create a free cluster at mongodb.com/atlas, add a database user, allow network access from 0.0.0.0/0, and copy the connection string.
-2. **Backend:** Vercel > Add New Project > this repo > set **Root Directory** to `backend`. Add the variables listed in `backend/.env.example` (leave `FRONTEND_ORIGIN` for later). Deploy and copy the address.
-3. **Frontend:** the backend address is set in `frontend/src/api.js` (or the `VITE_API_URL` variable). Add another Vercel project from the same repo with **Root Directory** `frontend` (`vercel.json` already sets the Vite build). Deploy and copy its address.
-4. **Connect them:** in the backend project set `FRONTEND_ORIGIN` to the frontend address (no slash at the end) and redeploy the backend.
+Needs Node.js 20.19 or newer.
 
-## Before going live (checklist)
-- Set strong, different `ADMIN_PASSWORD`, `MANAGER_PASSWORD`, `STAFF_PASSWORD` and a random `JWT_SECRET` (32+ characters) in the backend Vercel project. Never commit `.env`.
-- There is only one admin. The admin creates Manager and Staff accounts in the Users page. There is no login lockout; failed logins are delayed by half a second instead.
-- The first request seeds demo data and creates the three accounts (delete the demo `manager` and `cashier` accounts from the Users page if you do not need them). Change the passwords again from your own system if you later move to real data.
-- In MongoDB Atlas, use a database user with access to this database only.
-- `frontend/vercel.json` allows API calls to `*.vercel.app`. If you use a custom domain for the backend, add it to `connect-src` there.
-- Data reset is disabled in production unless `ALLOW_RESET=true`; leave it unset.
+    npm run install:all
+    npm run dev          # API on :3000, website on http://localhost:5173
+
+With no `backend/.env`, the API uses the in-memory demo database and fills it with sample data every time it starts.
+
+Demo logins (local only): `admin / admin123`, `manager / manager123`, `cashier / cashier123`
+
+To use MongoDB locally, copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI`.
+
+Other commands:
+
+    npm test             # API tests
+    npm start            # build the website and serve everything from one server on :3000
+
+## Folders
+
+    backend/
+      server.js            starts the API
+      api/index.js         entry point for Vercel
+      src/app.js           Express app, security headers, routes
+      src/db/              mongo.js (MongoDB) and memory.js (demo database), same interface
+      src/routes/          one file per resource
+      src/services/        money calculations, ids, first-run setup, demo data
+      src/middleware/      authentication, role checks, transactions and audit log
+      test/                API tests
+    frontend/
+      src/pages/           one file per screen
+      src/components/      layout, charts, modal, shared pieces
+      src/lib/             API client, data cache, auth, formatting
+      vercel.json          build settings, API forwarding, security headers
+    docs/                  plan, design, security, deployment
+
+## Deploy
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: MongoDB Atlas for the database, one Vercel project for `backend` and one for `frontend`.
